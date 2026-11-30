@@ -150,6 +150,38 @@ function buildShapeWktExpression(shapeColumnName, shapeType) {
   `;
 }
 
+function resolveBuildingStatus(flags) {
+  if (flags.vacant && flags.occupied) return "MIXED";
+  if (flags.vacant) return "VACANT";
+  if (flags.occupied) return "OCCUPIED";
+  if (flags.beyondRepair) return "BEYOND REPAIR";
+  return "OTHER";
+}
+
+function groupRowsIntoBuildings(rows) {
+  const byShape = new Map();
+  for (const row of rows) {
+    const shape = row?.Shape;
+    if (!shape) continue;
+
+    let flags = byShape.get(shape);
+    if (!flags) {
+      flags = { vacant: false, occupied: false, beyondRepair: false };
+      byShape.set(shape, flags);
+    }
+
+    const st = String(row.Status || "").trim().toUpperCase();
+    if (st === "VACANT") flags.vacant = true;
+    else if (st === "OCCUPIED") flags.occupied = true;
+    else if (st === "BEYOND REPAIR") flags.beyondRepair = true;
+  }
+
+  return Array.from(byShape.entries(), ([shape, flags]) => ({
+    status: resolveBuildingStatus(flags),
+    shape,
+  }));
+}
+
 router.get("/wkt", requireAuth, async (req, res) => {
   try {
     const pool = await getPool();
@@ -181,13 +213,44 @@ router.get("/wkt", requireAuth, async (req, res) => {
         Shape
       FROM QuarterShapes
       WHERE Shape IS NOT NULL
-      ORDER BY OBJECTID
     `);
 
-    return res.json(result.recordset || []);
+    const rows = (result.recordset || []).sort((a, b) => (a.OBJECTID ?? 0) - (b.OBJECTID ?? 0));
+    return res.json(rows);
   } catch (err) {
     console.error("[MapWkt] Failed to fetch quarter shapes:", err);
     return res.status(500).json({ error: "Failed to fetch quarter map data" });
+  }
+});
+
+router.get("/buildings", requireAuth, async (req, res) => {
+  try {
+    const pool = await getPool();
+    const spatialColumn = await resolveSpatialColumn(pool, TABLE_NAME);
+    if (!spatialColumn?.columnName) {
+      return res.status(500).json({ error: "No spatial column found in Estate_Quarters" });
+    }
+
+    const shapeWktExpr = buildShapeWktExpression(spatialColumn.columnName, spatialColumn.typeName);
+
+    const result = await pool.request().query(`
+      WITH BuildingShapes AS (
+        SELECT
+          CAST([STATUS1] AS NVARCHAR(64)) AS Status,
+          ${shapeWktExpr} AS Shape
+        FROM ${TABLE_NAME}
+        WHERE [${spatialColumn.columnName}] IS NOT NULL
+      )
+      SELECT Status, Shape
+      FROM BuildingShapes
+      WHERE Shape IS NOT NULL
+    `);
+
+    const buildings = groupRowsIntoBuildings(result.recordset || []);
+    return res.json({ buildings });
+  } catch (err) {
+    console.error("[MapBuildings] Failed to fetch building shapes:", err);
+    return res.status(500).json({ error: "Failed to fetch building map data" });
   }
 });
 
