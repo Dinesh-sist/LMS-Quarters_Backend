@@ -80,6 +80,41 @@ router.get("/location", requireAuth, async (req, res) => {
   }
 });
 
+// Returns quarter records under a clicked map coordinate.
+// GET /api/quarter-search/feature-info?lat=20.27&lon=86.66
+router.get("/feature-info", requireAuth, async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return res.status(400).json({ error: "Valid lat and lon are required" });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool
+      .request()
+      .input("Lat", sql.Float, lat)
+      .input("Lon", sql.Float, lon)
+      .query(`
+        SELECT TOP (200)
+          CAST(OBJECTID AS NVARCHAR(64)) AS OBJECT_ID,
+          CAST([QUARTER NUMBER] AS NVARCHAR(64)) AS QUARTER_NO,
+          CAST(CATEGORY AS NVARCHAR(64)) AS QUARTER_TYPE,
+          CAST(AREA_TYPE AS NVARCHAR(64)) AS AREA_TYPE,
+          CAST(STATUS1 AS NVARCHAR(64)) AS STATUS1
+        FROM dbo.[Estate_Quarters]
+        WHERE Shape IS NOT NULL
+          AND Shape.STIntersects(geometry::Point(@Lon, @Lat, 4326)) = 1
+        ORDER BY CATEGORY, AREA_TYPE, [QUARTER NUMBER]
+      `);
+
+    return res.json({ features: result.recordset });
+  } catch (err) {
+    console.error("Error fetching clicked quarter details:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // Gives one label per building: its centre and its Quarter Type (the CATEGORY column).
 // GET /api/quarter-search/labels
 // Read only. The map loads this once, when the page opens.
