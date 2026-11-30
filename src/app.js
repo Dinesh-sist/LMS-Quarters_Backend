@@ -57,6 +57,40 @@ function createApp() {
   if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
   app.use("/uploads", express.static(uploadsDir));
 
+  // Serve pre-rendered MapCache PNGs directly, so client PCs do not need
+  // MapServer or MapCache installed. Set MAP_TILES_DIR when the cache is not
+  // in the repository's sibling tiles/quarters/GM21 folder.
+  const mapTilesDir = process.env.MAP_TILES_DIR ||
+    path.resolve(__dirname, "..", "..", "tiles", "quarters", "GM21");
+  app.get("/map-tiles/:z/:y/:x.png", (req, res, next) => {
+    const z = Number(req.params.z);
+    const x = Number(req.params.x);
+    const y = Number(req.params.y);
+
+    if (![z, x, y].every(Number.isSafeInteger) || z < 0 || z > 21 ||
+        x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) {
+      return res.status(400).end();
+    }
+
+    const grouped = (value, width) => String(value).padStart(width, "0");
+    const xPath = grouped(x, 9);
+    const yPath = grouped(y, 9);
+    const tilePath = path.join(
+      mapTilesDir,
+      grouped(z, 2),
+      xPath.slice(0, 3), xPath.slice(3, 6), xPath.slice(6, 9),
+      yPath.slice(0, 3), yPath.slice(3, 6), `${yPath.slice(6, 9)}.png`
+    );
+
+    res.set("Cache-Control", "public, max-age=3600");
+    res.sendFile(tilePath, (err) => {
+      if (err && !res.headersSent) {
+        if (err.status === 404 || err.code === "ENOENT") return res.status(404).end();
+        return next(err);
+      }
+    });
+  });
+
   app.use("/api/auth", auth);
   app.use("/api/quarters", quarters);
   app.use("/api/applications", applications);
