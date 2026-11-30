@@ -83,6 +83,9 @@ function createApp() {
     );
 
     res.set("Cache-Control", "public, max-age=3600");
+    // The frontend and API commonly run on different local ports, so permit
+    // the browser to display these image resources cross-origin.
+    res.set("Cross-Origin-Resource-Policy", "cross-origin");
     res.sendFile(tilePath, (err) => {
       if (err && !res.headersSent) {
         if (err.status === 404 || err.code === "ENOENT") return res.status(404).end();
