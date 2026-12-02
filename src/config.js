@@ -26,8 +26,9 @@ module.exports = {
     server: env("DB_SERVER", "localhost"),
     port: Number(env("DB_PORT", "1433")),
     database: env("DB_DATABASE", "LMSQuartersNew"),
-    user: env("DB_USER", "Dhinesh"),
-    password: env("DB_PASSWORD", "Dhinesh1714"),
+    // Production must provide dedicated credentials through the environment.
+    user: env("DB_USER", ""),
+    password: env("DB_PASSWORD", ""),
     encrypt: envBool("DB_ENCRYPT", false),
     trustServerCertificate: envBool("DB_TRUST_SERVER_CERT", true)
   }
