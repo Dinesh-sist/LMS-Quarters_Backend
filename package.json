@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "seed": "node scripts/seed.js"
+    "seed": "node scripts/seed.js",
+    "install:quarter-trigger": "node scripts/install-quarter-tile-trigger.js",
+    "tile-refresh-worker": "node scripts/tile-refresh-worker.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

@@ -3,9 +3,11 @@ const { createApp } = require("./src/app");
 const { port } = require("./src/config");
 const { getPool } = require("./src/db");
 const adminRouter = require("./src/routes/admin");
+const { startQuarterTileRefreshWorker } = require("./scripts/tile-refresh-worker");
 
 async function main() {
   const pool = await getPool(); // fail-fast on DB connectivity
+  await startQuarterTileRefreshWorker();
 
   // Ensure UserDetails UserId unique constraint allows multiple NULLs
   if (typeof adminRouter.ensureUserDetailsUserIdConstraint === "function") {
